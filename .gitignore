@@ -1,0 +1,43 @@
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+**/credentials.json
+**/token.json
+
+# Python environments and caches
+.venv/
+.veenv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local databases and generated vector indexes
+*.db
+*.sqlite
+*.sqlite3
+data/chroma_db/
+
+# Large/generated model artifacts and archives
+best_disease_classifier_rf.pkl
+*.zip
+
+# Logs and local editor/OS files
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Google credential exports
+*credentials*.json
+
+data/about_me.txt
+dashboard/data/about_me.txt
+flake8*.txt
+
+**/about_me.txt

@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Healthcare Triage Agent - Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:       #f8fafc;
+    --surface:  #ffffff;
+    --surface2: #f1f5f9;
+    --border:   #e2e8f0;
+    --accent:   #4f46e5;
+    --accent2:  #6366f1;
+    --green:    #059669;
+    --red:      #dc2626;
+    --yellow:   #d97706;
+    --text:     #0f172a;
+    --muted:    #64748b;
+    --glass-bg: rgba(255, 255, 255, 0.75);
+    --glass-border: rgba(255, 255, 255, 0.4);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { 
+    background-color: var(--bg);
+    background-image: 
+      radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.07) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.05) 0px, transparent 50%),
+      radial-gradient(at 100% 100%, rgba(79, 70, 229, 0.07) 0px, transparent 50%);
+    background-attachment: fixed;
+    color:var(--text); 
+    font-family:'Segoe UI',system-ui,sans-serif; 
+    min-height:100vh; 
+  }
+
+  /* ── Sidebar ─────────────────────────────── */
+  .sidebar {
+    position:fixed; top:0; left:0; width:240px; height:100vh;
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-right:1px solid var(--border);
+    display:flex; flex-direction:column; z-index:100;
+    box-shadow: 1px 0 20px rgba(0, 0, 0, 0.03);
+  }
+  .logo {
+    padding:24px 20px; border-bottom:1px solid var(--border);
+    font-size:18px; font-weight:700;
+  }
+  .logo span { color:var(--accent2); }
+  .nav { flex:1; padding:16px 12px; }
+  .nav-item {
+    display:flex; align-items:center; gap:12px;
+    padding:12px 14px; border-radius:10px; cursor:pointer;
+    color:var(--muted); font-size:14px; font-weight:500;
+    transition:all .2s; margin-bottom:4px;
+  }
+  .nav-item:hover, .nav-item.active {
+    background:var(--surface2); color:var(--text);
+  }
+  .nav-item.active { border-left:3px solid var(--accent); }
+  .nav-icon { font-size:18px; width:22px; text-align:center; }
+  .status-dot {
+    width:8px; height:8px; border-radius:50%; background:var(--green);
+    margin-left:auto; animation:pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── Main ─────────────────────────────────── */
+  .main { margin-left:240px; padding:28px; }
+  .page { display:none; }
+  .page.active { display:block; }
+  .page-title { font-size:24px; font-weight:700; margin-bottom:6px; }
+  .page-sub { color:var(--muted); font-size:14px; margin-bottom:28px; }
+
+  /* ── Cards ────────────────────────────────── */
+  .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; margin-bottom:28px; }
+  .stat-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:14px; padding:22px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
+  }
+  .stat-label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:10px; }
+  .stat-value { font-size:32px; font-weight:700; line-height:1; }
+  .stat-sub { font-size:12px; color:var(--muted); margin-top:6px; }
+  .stat-green { color:var(--green); }
+  .stat-red   { color:var(--red); }
+  .stat-yellow{ color:var(--yellow); }
+  .stat-purple{ color:var(--accent2); }
+
+  /* ── Grid ─────────────────────────────────── */
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px; }
+  .grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:18px; margin-bottom:18px; }
+  .card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:14px; padding:22px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  }
+  .card-title { font-size:14px; font-weight:600; margin-bottom:16px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+
+  /* ── Table ────────────────────────────────── */
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { padding:10px 14px; text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); border-bottom:1px solid var(--border); }
+  td { padding:12px 14px; border-bottom:1px solid var(--border); color:var(--text); }
+  tr:hover td { background:var(--surface2); }
+  tr:last-child td { border-bottom:none; }
+
+  /* ── Badges ───────────────────────────────── */
+  .badge {
+    display:inline-block; padding:3px 10px; border-radius:20px;
+    font-size:11px; font-weight:600; text-transform:uppercase;
+  }
+  .badge-green  { background:rgba(16,185,129,.15); color:var(--green); }
+  .badge-red    { background:rgba(239,68,68,.15);  color:var(--red); }
+  .badge-yellow { background:rgba(245,158,11,.15); color:var(--yellow); }
+  .badge-purple { background:rgba(79,70,229,.15); color:var(--accent); }
+  .badge-gray   { background:rgba(148,163,184,.15);color:var(--muted); }
+
+  /* ── Score bar ────────────────────────────── */
+  .score-bar { display:flex; align-items:center; gap:10px; }
+  .score-track { flex:1; height:6px; background:var(--border); border-radius:3px; overflow:hidden; }
+  .score-fill  { height:100%; border-radius:3px; transition:width .5s; }
+  .score-num   { font-size:13px; font-weight:700; min-width:28px; }
+
+  /* ── Buttons ──────────────────────────────── */
+  .btn {
+    padding:10px 20px; border-radius:8px; border:none; cursor:pointer;
+    font-size:13px; font-weight:600; transition:all .2s;
+  }
+  .btn-primary { background:var(--accent); color:white; }
+  .btn-primary:hover { background:var(--accent2); transform: translateY(-1px); box-shadow: 0 4px 6px rgba(79, 70, 229, 0.25); }
+  .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  .btn-ghost:hover { color:var(--text); border-color:var(--accent); }
+  .btn-green { background:var(--green); color:white; }
+  .btn-red   { background:var(--red);   color:white; }
+  .btn-sm { padding:6px 14px; font-size:12px; }
+
+  /* ── Input ────────────────────────────────── */
+  .input {
+    background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; padding:10px 14px; color:var(--text);
+    font-size:13px; width:100%; outline:none;
+  }
+  .input:focus { border-color:var(--accent); }
+  .input-group { margin-bottom:14px; }
+  .input-label { font-size:12px; color:var(--muted); margin-bottom:6px; display:block; }
+  .form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+
+  /* ── Progress ─────────────────────────────── */
+  .progress { height:8px; background:var(--border); border-radius:4px; overflow:hidden; margin-top:6px; }
+  .progress-fill { height:100%; border-radius:4px; background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+
+  /* ── Modal ────────────────────────────────── */
+  .modal-overlay {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,.7);
+    z-index:200; align-items:center; justify-content:center;
+  }
+  .modal-overlay.open { display:flex; }
+  .modal {
+    background: var(--glass-bg);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border:1px solid var(--glass-border);
+    border-radius:16px; padding:28px; width:500px; max-width:90vw;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  }
+  .modal-title { font-size:18px; font-weight:700; margin-bottom:20px; }
+  .modal-footer { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+
+  /* ── Timeline ─────────────────────────────── */
+  .timeline { position:relative; }
+  .tl-item { display:flex; gap:14px; margin-bottom:16px; }
+  .tl-dot { width:10px; height:10px; border-radius:50%; background:var(--accent); margin-top:5px; flex-shrink:0; }
+  .tl-content { flex:1; }
+  .tl-time { font-size:11px; color:var(--muted); }
+  .tl-text { font-size:13px; margin-top:2px; }
+
+  /* ── Upload zone ──────────────────────────── */
+  .upload-zone {
+    border:2px dashed var(--border); border-radius:12px; padding:32px;
+    text-align:center; cursor:pointer; transition:all .2s;
+  }
+  .upload-zone:hover { border-color:var(--accent); background:rgba(124,58,237,.05); }
+  .upload-icon { font-size:36px; margin-bottom:10px; }
+  .upload-text { color:var(--muted); font-size:13px; }
+
+  /* ── Search ───────────────────────────────── */
+  .search-row { display:flex; gap:12px; margin-bottom:20px; align-items:center; }
+  .search-input { flex:1; }
+
+  /* ── Tabs ─────────────────────────────────── */
+  .tabs { display:flex; gap:4px; margin-bottom:20px; background:var(--surface2); padding:4px; border-radius:10px; width:fit-content; }
+  .tab { padding:8px 18px; border-radius:7px; cursor:pointer; font-size:13px; font-weight:500; color:var(--muted); transition:all .2s; }
+  .tab.active { background:var(--surface); color:var(--text); }
+
+  /* ── Notification ─────────────────────────── */
+  .toast {
+    position:fixed; bottom:24px; right:24px; padding:14px 20px;
+    background:var(--glass-bg); 
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border:1px solid var(--glass-border);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    border-radius:10px; font-size:13px; z-index:300;
+    transform:translateY(100px); opacity:0; transition:all .3s;
+  }
+  .toast.show { transform:translateY(0); opacity:1; }
+  .toast.success { border-left:4px solid var(--green); }
+  .toast.error   { border-left:4px solid var(--red); }
+
+  .about-textarea {
+    min-height:300px; resize:vertical;
+    font-family:'Segoe UI',sans-serif; line-height:1.6;
+  }
+  .call-active-pill {
+    background:rgba(16,185,129,.15); color:var(--green);
+    padding:4px 12px; border-radius:20px; font-size:12px;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .chat-window {
+    max-height:520px; overflow-y:auto; padding:18px;
+    background:var(--surface2); border-radius:18px;
+  }
+  .chat-bubble {
+    max-width:80%; display:inline-block; padding:14px 16px;
+    border-radius:18px; line-height:1.6; white-space:pre-wrap;
+    box-shadow:0 10px 18px rgba(15,23,42,0.05);
+    margin-bottom:12px;
+  }
+  .chat-bubble.user {
+    background:var(--accent); color:#ffffff; margin-left:auto;
+    border-bottom-right-radius:4px;
+  }
+  .chat-bubble.assistant {
+    background:var(--surface); color:var(--text); margin-right:auto;
+    border-bottom-left-radius:4px;
+  }
+  .chat-meta { font-size:11px; color:var(--muted); margin-top:6px; }
+</style>
+</head>
+<body>
+
+<!-- ─── Sidebar ───────────────────────────────────── -->
+<div class="sidebar">
+  <div class="logo">🏥 <span>HealthTriage</span> AI</div>
+  <nav class="nav">
+    <div class="nav-item active" onclick="showPage('dashboard')">
+      <span class="nav-icon">📊</span> Dashboard
+      <span class="status-dot"></span>
+    </div>
+    <div class="nav-item" onclick="showPage('chat')">
+      <span class="nav-icon">💬</span> Chat
+    </div>
+    <div class="nav-item" onclick="showPage('leads')">
+      <span class="nav-icon">👥</span> Patients
+    </div>
+    <div class="nav-item" onclick="showPage('calls')">
+      <span class="nav-icon">📞</span> Call History
+    </div>
+    <div class="nav-item" onclick="showPage('outbound')">
+      <span class="nav-icon">📤</span> Outbound Follow-ups
+    </div>
+    <div class="nav-item" onclick="showPage('followups')">
+      <span class="nav-icon">🔔</span> Follow-ups
+    </div>
+    <div class="nav-item" onclick="showPage('training')">
+      <span class="nav-icon">🧠</span> Medical Knowledge
+    </div>
+    <div class="nav-item" onclick="showPage('dataset')">
+      <span class="nav-icon">🧬</span> Manage Dataset
+    </div>
+    <div class="nav-item" onclick="showPage('import')">
+      <span class="nav-icon">📁</span> Import Patients
+    </div>
+  </nav>
+</div>
+
+<!-- ─── Main Content ──────────────────────────────── -->
+<main class="main">
+
+  <!-- ════ DASHBOARD ════ -->
+  <div class="page active" id="page-dashboard">
+    <div class="page-title">Dashboard</div>
+    <div class="page-sub" id="dash-datetime">Loading...</div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Patients</div>
+        <div class="stat-value stat-purple" id="stat-total">—</div>
+        <div class="stat-sub">All time</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Emergency Cases</div>
+        <div class="stat-value stat-red" id="stat-emergency-cases">—</div>
+        <div class="stat-sub">Critical risk flagged</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Appointment Cases</div>
+        <div class="stat-value stat-yellow" id="stat-appointment-cases">—</div>
+        <div class="stat-sub">Needs booking/follow-up</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Triage Escalation Rate</div>
+        <div class="stat-value stat-purple" id="stat-escalation-rate">—%</div>
+        <div class="stat-sub">Emergency vs total patients</div>
+      </div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Calls</div>
+        <div class="stat-value" id="stat-calls">—</div>
+        <div class="stat-sub">All time</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Active Calls</div>
+        <div class="stat-value stat-green" id="stat-active">—</div>
+        <div class="stat-sub">Right now</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Scheduled Appointments & Follow-ups</div>
+        <div class="stat-value stat-yellow" id="stat-scheduled">—</div>
+        <div class="stat-sub">Appointments + pending follow-ups</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Outbound Follow-ups</div>
+        <div class="stat-value stat-green" id="stat-outbound-followups">—</div>
+        <div class="stat-sub">Proactive outreach</div>
+      </div>
+    </div>
+
+    <!-- Charts + Top Leads -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Patient Triage Funnel</div>
+        <canvas id="funnelChart" height="200"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Case Distribution</div>
+        <canvas id="interestChart" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">🏆 Top Patients by Priority</div>
+        <div id="top-leads-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">📞 Recent Calls</div>
+        <div id="recent-calls-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ CHAT ════ -->
+  <div class="page" id="page-chat">
+    <div class="page-title">Health Chat</div>
+    <div class="page-sub">Ask symptoms or medical questions and get triage guidance using ML model → dataset search → RAG/LLM fallback.</div>
+    
+    <!-- Chat Settings Bar -->
+    <div class="card" style="margin-bottom:18px;padding:16px;">
+      <div class="form-row" style="margin:0;gap:12px;">
+        <div class="input-group" style="margin:0;flex:1;">
+          <label class="input-label">Patient Phone (optional, for CRM tracking)</label>
+          <input class="input" id="chat-phone" placeholder="+919876543210" style="font-size:13px;"/>
+        </div>
+        <div class="input-group" style="margin:0;flex:1;">
+          <label class="input-label">Patient Name (optional)</label>
+          <input class="input" id="chat-name" placeholder="John Doe" style="font-size:13px;"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="chat-window" class="chat-window"></div>
+      
+      <!-- Action Buttons for Chat -->
+      <div id="chat-actions" style="display:none;margin-top:12px;flex-wrap:wrap;gap:8px;">
+        <button class="btn btn-red btn-sm" onclick="handleChatAction('emergency')" id="btn-emergency">🚨 Emergency Escalation</button>
+        <button class="btn btn-green btn-sm" onclick="handleChatAction('book_appointment')" id="btn-appointment">📅 Book Appointment</button>
+        <button class="btn btn-ghost btn-sm" onclick="handleChatAction('end_call')" id="btn-end">👋 End Conversation</button>
+      </div>
+
+      <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+        <input class="input" id="chat-input" placeholder="Describe your symptoms or ask a health question..." style="flex:1;min-width:240px;" onkeydown="if(event.key==='Enter'){sendChatMessage()}" />
+        <button class="btn btn-primary" onclick="sendChatMessage()" id="chat-send-btn">Send</button>
+        <button class="btn btn-ghost btn-sm" onclick="clearChat()" title="Clear conversation">🗑️ Clear</button>
+      </div>
+      
+      <div style="margin-top:14px;font-size:12px;color:var(--muted);line-height:1.6;">
+        <strong>Response Pipeline:</strong> Random Forest ML Model (confidence ≥60%) → Medical Dataset Search → LLM Fallback with RAG
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ LEADS ════ -->
+  <div class="page" id="page-leads">
+    <div class="page-title">Patients</div>
+    <div class="page-sub">All patient profiles with triage context and call history</div>
+
+    <div class="search-row">
+      <input class="input search-input" placeholder="🔍 Search by name, phone, location..." id="lead-search" oninput="filterLeads()"/>
+      <select class="input" style="width:160px" id="lead-status-filter" onchange="filterLeads()">
+        <option value="">All Status</option>
+        <option value="interested">Interested</option>
+        <option value="not_interested">Not Interested</option>
+        <option value="follow_up">Follow Up</option>
+        <option value="meeting_scheduled">Meeting Scheduled</option>
+        <option value="converted">Converted</option>
+      </select>
+      <button class="btn btn-primary" onclick="loadLeads()">↻ Refresh</button>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table id="leads-table">
+          <thead>
+            <tr>
+              <th>Patient</th><th>Location</th><th>Priority</th>
+              <th>Engagement</th><th>Status</th><th>Calls</th>
+              <th>Next Follow-up</th><th>Appointment</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leads-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ CALLS ════ -->
+  <div class="page" id="page-calls">
+    <div class="page-title">Call History</div>
+    <div class="page-sub">Inbound and outbound triage calls with summaries and transcripts</div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Lead</th><th>Direction</th><th>Status</th>
+              <th>Duration</th><th>Score</th><th>Summary</th><th>Date</th>
+            </tr>
+          </thead>
+          <tbody id="calls-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ OUTBOUND CALLS ════ -->
+  <div class="page" id="page-outbound">
+    <div class="page-title">Make Outbound Call</div>
+    <div class="page-sub">Initiate a follow-up or wellness outreach call</div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">📞 Start a New Call</div>
+        <div class="input-group">
+          <label class="input-label">Lead Name</label>
+          <input class="input" id="ob-name" placeholder="Rahul Sharma"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label">Phone Number (with country code)</label>
+          <input class="input" id="ob-phone" placeholder="+919876543210"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label">Notes (optional)</label>
+          <input class="input" id="ob-notes" placeholder="Call about pricing..."/>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:8px" onclick="makeCall()">
+          📞 Start Call Now
+        </button>
+      </div>
+      <div class="card">
+        <div class="card-title">📋 Call from Patient List</div>
+        <input class="input" placeholder="🔍 Search patients..." style="margin-bottom:12px" oninput="searchCallLeads(this.value)"/>
+        <div id="call-leads-list" style="max-height:300px;overflow-y:auto;"></div>
+      </div>
+    </div>
+    <div class="card" id="active-calls-card" style="margin-top:0">
+      <div class="card-title">⚡ Active Calls</div>
+      <div id="active-calls-list">No active calls</div>
+    </div>
+  </div>
+
+  <!-- ════ FOLLOW-UPS ════ -->
+  <div class="page" id="page-followups">
+    <div class="page-title">Follow-ups</div>
+    <div class="page-sub">Pending follow-ups and reminders</div>
+    <div class="card">
+      <div class="card-title">📋 Schedule a Follow-up</div>
+      <div class="form-row">
+        <div class="input-group">
+          <label class="input-label">Lead Name</label>
+          <input class="input" id="fu-name" placeholder="Rahul Sharma"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label">Phone Number</label>
+          <input class="input" id="fu-phone" placeholder="+919876543210"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="input-group">
+          <label class="input-label">Follow-up Date & Time</label>
+          <input class="input" type="datetime-local" id="fu-datetime"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label">Notes</label>
+          <input class="input" id="fu-notes" placeholder="Discuss pricing..."/>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="scheduleFollowup()">📅 Schedule Follow-up</button>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="card-title">🔔 Upcoming Follow-ups</div>
+      <div id="followups-list">No pending follow-ups</div>
+    </div>
+  </div>
+
+  <!-- ════ TRAIN AI ════ -->
+  <div class="page" id="page-training">
+    <div class="page-title">Medical Knowledge</div>
+    <div class="page-sub">Add triage protocols, symptom notes, and healthcare knowledge files</div>
+
+    <div class="grid-2">
+      <div class="card" style="grid-column:1/-1">
+        <div class="card-title">👤 Care Team and Protocol Context</div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+          Add your care center context: team intro, triage rules, escalation protocol,
+          referral pathways, and communication style. The more detail you provide,
+          the more safely the assistant can respond.
+        </p>
+        <textarea class="input about-textarea" id="about-me-content" placeholder="Example:
+My name is [Your Name]. I represent [Company Name].
+
+PRODUCT/SERVICE:
+We offer [describe your product/service in detail].
+
+PRICING:
+- Plan A: ₹X/month — includes [features]
+- Plan B: ₹Y/month — includes [features]
+
+TARGET AUDIENCE:
+[Who you sell to]
+
+KEY BENEFITS / USPs:
+1. [Benefit 1]
+2. [Benefit 2]
+
+COMMON OBJECTIONS AND HOW TO HANDLE:
+Q: It's too expensive.
+A: [Your response]
+
+Q: We already have a solution.
+A: [Your response]
+
+MY COMMUNICATION STYLE:
+[Describe how you like to talk to leads — friendly, consultative, direct, etc.]
+
+ANYTHING ELSE:
+[Add FAQs, case studies, success stories, etc.]
+        "></textarea>
+        <div style="display:flex;gap:10px;margin-top:14px">
+          <button class="btn btn-primary" onclick="saveAboutMe()">💾 Save & Train AI</button>
+          <button class="btn btn-ghost" onclick="loadAboutMe()">↻ Load Current</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📜 Triage Scripts</div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+          Upload .txt files with triage scripts, call transcripts, escalation scripts, and SOPs.
+        </p>
+        <div class="upload-zone" onclick="document.getElementById('script-file').click()">
+          <div class="upload-icon">📄</div>
+          <div style="font-weight:600;margin-bottom:4px">Drop scripts here</div>
+          <div class="upload-text">Supports .txt files</div>
+        </div>
+        <input type="file" id="script-file" style="display:none" accept=".txt" multiple onchange="uploadScript(this)"/>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📚 Clinical Knowledge Base</div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+          Upload symptom guidance, care pathways, referral notes, and approved healthcare FAQs.
+        </p>
+        <div class="upload-zone" onclick="document.getElementById('kb-file').click()">
+          <div class="upload-icon">🗂️</div>
+          <div style="font-weight:600;margin-bottom:4px">Drop docs here</div>
+          <div class="upload-text">Supports .txt files</div>
+        </div>
+        <input type="file" id="kb-file" style="display:none" accept=".txt" multiple onchange="uploadKB(this)"/>
+        <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="refreshKnowledge()">
+          🔄 Refresh AI Knowledge Base
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ IMPORT LEADS ════ -->
+  <div class="page" id="page-import">
+    <div class="page-title">Import Patients</div>
+    <div class="page-sub">Upload your spreadsheet to bulk import patient contacts</div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">📤 Upload Spreadsheet</div>
+        <div class="upload-zone" id="drop-zone" onclick="document.getElementById('leads-file').click()">
+          <div class="upload-icon">📊</div>
+          <div style="font-weight:600;margin-bottom:4px">Click or drag & drop</div>
+          <div class="upload-text">Supports .xlsx and .csv files</div>
+        </div>
+        <input type="file" id="leads-file" style="display:none" accept=".xlsx,.csv" onchange="uploadLeads(this)"/>
+        <div id="import-result" style="margin-top:16px;font-size:13px;display:none"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">📥 Download Template</div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:20px;line-height:1.7;">
+          Download our pre-formatted Excel template with all the right columns.
+          Fill it in with your leads and upload it above.
+        </p>
+        <button class="btn btn-primary" style="width:100%" onclick="downloadTemplate()">
+          ⬇️ Download Excel Template
+        </button>
+        <div style="margin-top:16px;padding:14px;background:var(--surface2);border-radius:8px;font-size:12px;color:var(--muted);line-height:1.8;">
+          <strong style="color:var(--text)">Required columns:</strong><br>
+          Phone (mandatory), Full Name, Email<br>
+          Company, Designation, Location<br>
+          Budget, Industry, Notes
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ MANAGE DATASET ════ -->
+  <div class="page" id="page-dataset">
+    <div class="page-title">Manage Dataset</div>
+    <div class="page-sub">View, download, and add to the core structured disease database</div>
+
+    <div class="search-row">
+      <input class="input search-input" placeholder="🔍 Search diseases or symptoms..." id="dataset-search" oninput="filterDataset()"/>
+      <button class="btn btn-ghost" onclick="downloadDataset()">⬇️ Download CSV</button>
+      <button class="btn btn-primary" onclick="openDiseaseModal()">➕ Add New Disease</button>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table id="dataset-table">
+          <thead>
+            <tr>
+              <th>Disease Name</th>
+              <th>Common Symptoms</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody id="dataset-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ─── Lead Detail Modal ──────────────────────── -->
+<div class="modal-overlay" id="lead-modal">
+  <div class="modal" style="width:700px;max-height:85vh;overflow-y:auto">
+    <div class="modal-title" id="modal-lead-name">Lead Details</div>
+    <div id="modal-content"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+      <button class="btn btn-primary" id="modal-call-btn">📞 Call Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── Add Disease Modal ──────────────────────── -->
+<div class="modal-overlay" id="disease-modal">
+  <div class="modal" style="width:700px;max-height:85vh;overflow-y:auto">
+    <div class="modal-title">Add New Disease</div>
+    
+    <div class="input-group">
+      <label class="input-label">Disease Name</label>
+      <input class="input" id="new-disease-name" placeholder="e.g., Common Cold"/>
+    </div>
+    
+    <div class="input-group">
+      <label class="input-label">Symptoms (comma separated)</label>
+      <input class="input" id="new-disease-symptoms" placeholder="e.g., cough, fever, runny_nose"/>
+    </div>
+    
+    <div class="input-group">
+      <label class="input-label">Description</label>
+      <textarea class="input" id="new-disease-desc" style="min-height:80px" placeholder="Brief description of the disease..."></textarea>
+    </div>
+    
+    <div class="form-row">
+      <div class="input-group">
+        <label class="input-label">Precautions (comma separated, max 4)</label>
+        <input class="input" id="new-disease-precautions" placeholder="e.g., rest, drink fluids, stay warm"/>
+      </div>
+      <div class="input-group">
+        <label class="input-label">Medications (comma separated)</label>
+        <input class="input" id="new-disease-meds" placeholder="e.g., paracetamol, cough syrup"/>
+      </div>
+    </div>
+    
+    <div class="form-row">
+      <div class="input-group">
+        <label class="input-label">Diets (comma separated)</label>
+        <input class="input" id="new-disease-diets" placeholder="e.g., warm soup, herbal tea"/>
+      </div>
+      <div class="input-group">
+        <label class="input-label">Workouts (comma separated)</label>
+        <input class="input" id="new-disease-workouts" placeholder="e.g., light stretching, rest"/>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeDiseaseModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitNewDisease()">💾 Save Disease</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── Toast ─────────────────────────────────── -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────
+//  NAVIGATION
+// ─────────────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+
+  if (name === 'dashboard')  loadDashboard();
+  if (name === 'chat')       loadChat();
+  if (name === 'leads')      loadLeads();
+  if (name === 'calls')      loadCalls();
+  if (name === 'outbound')   loadCallLeads();
+  if (name === 'followups')  loadFollowups();
+  if (name === 'training')   loadAboutMe();
+  if (name === 'dataset')    loadDataset();
+}
+
+// ─────────────────────────────────────────────
+//  TOAST
+// ─────────────────────────────────────────────
+function toast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ─────────────────────────────────────────────
+//  HELPERS
+// ─────────────────────────────────────────────
+function scoreBadge(score) {
+  const s = parseFloat(score) || 0;
+  const color = s >= 7 ? '#10b981' : s >= 4 ? '#f59e0b' : '#ef4444';
+  const pct = s * 10;
+  return `
+    <div class="score-bar">
+      <div class="score-track">
+        <div class="score-fill" style="width:${pct}%;background:${color}"></div>
+      </div>
+      <div class="score-num" style="color:${color}">${s.toFixed(1)}</div>
+    </div>`;
+}
+
+function interestBadge(level) {
+  if (!level) return '<span class="badge badge-gray">Unknown</span>';
+  if (level === 'interested')     return '<span class="badge badge-green">Interested</span>';
+  if (level === 'not_interested') return '<span class="badge badge-red">Not Interested</span>';
+  return '<span class="badge badge-yellow">Neutral</span>';
+}
+
+function statusBadge(status) {
+  const map = {
+    new:'badge-gray', contacted:'badge-purple', interested:'badge-green',
+    not_interested:'badge-red', meeting_scheduled:'badge-yellow',
+    follow_up:'badge-yellow', converted:'badge-green', lost:'badge-red',
+  };
+  return `<span class="badge ${map[status]||'badge-gray'}">${(status||'').replace('_',' ')}</span>`;
+}
+
+function fmtDate(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-IN', {day:'2-digit',month:'short',year:'numeric'});
+}
+
+function fmtDuration(secs) {
+  if (!secs) return '—';
+  const m = Math.floor(secs/60), s = secs%60;
+  return `${m}m ${s}s`;
+}
+
+// ─────────────────────────────────────────────
+//  DASHBOARD
+// ─────────────────────────────────────────────
+let funnelChart, interestChart;
+
+async function loadDashboard() {
+  // Date
+  document.getElementById('dash-datetime').textContent =
+    new Date().toLocaleDateString('en-IN', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+  const data = await fetch('/api/dashboard').then(r => r.json());
+  const ac   = await fetch('/api/active-calls').then(r => r.json());
+
+  document.getElementById('stat-total').textContent         = data.total_leads;
+  const hm = data.healthcare_metrics || {};
+  document.getElementById('stat-emergency-cases').textContent   = hm.emergency_cases ?? 0;
+  document.getElementById('stat-appointment-cases').textContent = hm.appointment_cases ?? 0;
+  const escalationRate = data.total_leads ? Math.round(((hm.emergency_cases || 0) / data.total_leads) * 100) : 0;
+  document.getElementById('stat-escalation-rate').textContent   = escalationRate + '%';
+  document.getElementById('stat-calls').textContent         = data.total_calls;
+  document.getElementById('stat-active').textContent        = ac.count;
+  // Combined metric: appointment cases + pending follow-ups
+  const scheduledTotal = (hm.appointment_cases ?? 0) + (data.pending_followups ?? 0);
+  document.getElementById('stat-scheduled').textContent     = scheduledTotal;
+  document.getElementById('stat-outbound-followups').textContent= hm.outbound_followups ?? 0;
+
+  // Funnel chart
+  if (funnelChart) funnelChart.destroy();
+  funnelChart = new Chart(document.getElementById('funnelChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Total Patients','Emergency Cases','Scheduled Items'],
+      datasets: [{
+        data: [data.total_leads, hm.emergency_cases || 0, scheduledTotal],
+        backgroundColor: ['#4f46e5','#dc2626','#d97706'],
+        borderRadius: 8,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#6b7280' }, grid: { color: '#e5e7eb' } },
+        y: { ticks: { color: '#6b7280' }, grid: { color: '#e5e7eb' } },
+      }
+    }
+  });
+
+  // Interest pie chart
+  if (interestChart) interestChart.destroy();
+  interestChart = new Chart(document.getElementById('interestChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Inbound Patients','Outbound Follow-ups','Other Cases'],
+      datasets: [{
+        data: [
+          hm.inbound_patients || 0,
+          hm.outbound_followups || 0,
+          Math.max(0, data.total_leads - (hm.inbound_patients || 0) - (hm.outbound_followups || 0)),
+        ],
+        backgroundColor: ['#10b981','#f59e0b','#94a3b8'],
+        borderWidth: 0,
+      }]
+    },
+    options: {
+      plugins: {
+        legend: { labels: { color: '#6b7280' } }
+      },
+      cutout: '65%',
+    }
+  });
+
+  // Top leads
+  const tlDiv = document.getElementById('top-leads-list');
+  tlDiv.innerHTML = (data.top_leads || []).map(l => `
+    <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:600">${l.full_name||l.phone}</div>
+        <div style="font-size:11px;color:var(--muted)">${l.company||'—'}</div>
+      </div>
+      ${scoreBadge(l.score)}
+      ${interestBadge(l.interest_level)}
+    </div>
+  `).join('') || '<div style="color:var(--muted);font-size:13px">No patients yet</div>';
+
+  // Recent calls
+  const rcDiv = document.getElementById('recent-calls-list');
+  rcDiv.innerHTML = (data.recent_calls || []).map(c => `
+    <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="font-size:20px">${c.direction==='inbound'?'📲':'📤'}</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:600">${c.lead_name||c.lead_phone}</div>
+        <div style="font-size:11px;color:var(--muted)">${fmtDuration(c.duration_seconds)} • ${fmtDate(c.created_at)}</div>
+      </div>
+      ${c.score_after_call ? scoreBadge(c.score_after_call) : ''}
+    </div>
+  `).join('') || '<div style="color:var(--muted);font-size:13px">No calls yet</div>';
+}
+
+// ════════════════════════════════════════════════════════
+//  ENHANCED CHAT SYSTEM
+// ════════════════════════════════════════════════════════
+let chatMessages = [];
+let chatActionPending = null;
+let chatTypingIndicator = false;
+
+// Action type styling
+const actionStyles = {
+  emergency_escalation: { bg: 'rgba(239,68,68,0.1)', border: '2px solid #dc2626', icon: '🚨', label: 'Emergency Escalation' },
+  book_appointment: { bg: 'rgba(16,185,129,0.1)', border: '2px solid #10b981', icon: '📅', label: 'Appointment Booked' },
+  end_call: { bg: 'rgba(148,163,184,0.1)', border: '2px solid #94a3b8', icon: '👋', label: 'Conversation Ended' },
+  ask_followup: { bg: 'rgba(245,158,11,0.1)', border: '2px solid #f59e0b', icon: '💬', label: 'Follow-up Suggested' },
+  routine_guidance: { bg: 'rgba(79,70,229,0.05)', border: '1px solid #e2e8f0', icon: '💡', label: 'Guidance Provided' },
+};
+
+function renderChatMessages() {
+  const chatWindow = document.getElementById('chat-window');
+  if (!chatWindow) return;
+  
+  chatWindow.innerHTML = chatMessages.map(msg => {
+    // Check if this is an action message
+    if (msg.type === 'action') {
+      const style = actionStyles[msg.action] || actionStyles.routine_guidance;
+      return `
+        <div style="background:${style.bg};border:${style.border};border-radius:12px;padding:14px;margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <span style="font-size:18px">${style.icon}</span>
+            <span style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--muted)">${style.label}</span>
+          </div>
+          <div style="font-size:13px;line-height:1.6">${msg.text}</div>
+          ${msg.confidence ? `<div style="margin-top:8px;font-size:11px;color:var(--muted)">Confidence: ${(msg.confidence * 100).toFixed(0)}%</div>` : ''}
+        </div>
+      `;
+    }
+    
+    // Regular message
+    return `
+      <div class="chat-bubble ${msg.role === 'user' ? 'user' : 'assistant'}">
+        ${msg.text}
+        <div class="chat-meta">${msg.role === 'user' ? 'You' : 'Health Assistant'}</div>
+      </div>
+    `;
+  }).join('');
+  
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+function showTypingIndicator() {
+  if (chatTypingIndicator) return;
+  chatTypingIndicator = true;
+  
+  const chatWindow = document.getElementById('chat-window');
+  if (!chatWindow) return;
+  
+  const indicator = document.createElement('div');
+  indicator.id = 'typing-indicator';
+  indicator.className = 'chat-bubble assistant';
+  indicator.innerHTML = `
+    <div style="display:flex;gap:4px;align-items:center;padding:8px 0;">
+      <span style="width:8px;height:8px;background:var(--muted);border-radius:50%;animation:typing 1s infinite"></span>
+      <span style="width:8px;height:8px;background:var(--muted);border-radius:50%;animation:typing 1s infinite 0.2s"></span>
+      <span style="width:8px;height:8px;background:var(--muted);border-radius:50%;animation:typing 1s infinite 0.4s"></span>
+      <span style="font-size:12px;color:var(--muted);margin-left:8px">Analyzing symptoms...</span>
+    </div>
+    <style>@keyframes typing { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }</style>
+  `;
+  chatWindow.appendChild(indicator);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+function hideTypingIndicator() {
+  const indicator = document.getElementById('typing-indicator');
+  if (indicator) indicator.remove();
+  chatTypingIndicator = false;
+}
+
+function showActionButtons(action) {
+  const container = document.getElementById('chat-actions');
+  if (!container) return;
+  
+  // Hide all buttons first
+  container.style.display = 'none';
+  document.getElementById('btn-emergency').style.display = 'none';
+  document.getElementById('btn-appointment').style.display = 'none';
+  document.getElementById('btn-end').style.display = 'none';
+  
+  // Show relevant buttons based on action
+  if (action === 'emergency_escalation') {
+    container.style.display = 'flex';
+    document.getElementById('btn-emergency').style.display = 'inline-block';
+  } else if (action === 'book_appointment') {
+    container.style.display = 'flex';
+    document.getElementById('btn-appointment').style.display = 'inline-block';
+  } else if (action === 'end_call') {
+    container.style.display = 'flex';
+    document.getElementById('btn-end').style.display = 'inline-block';
+  }
+  
+  chatActionPending = action;
+}
+
+function hideActionButtons() {
+  const container = document.getElementById('chat-actions');
+  if (container) container.style.display = 'none';
+  chatActionPending = null;
+}
+
+function loadChat() {
+  renderChatMessages();
+  hideActionButtons();
+}
+
+function clearChat() {
+  if (chatMessages.length === 0) return;
+  if (!confirm('Clear the entire conversation?')) return;
+  chatMessages = [];
+  hideActionButtons();
+  renderChatMessages();
+  toast('Conversation cleared');
+}
+
+async function handleChatAction(action) {
+  if (!chatActionPending) return;
+  
+  const phone = document.getElementById('chat-phone').value.trim();
+  
+  if (action === 'emergency') {
+    // Handle emergency escalation
+    chatMessages.push({
+      role: 'assistant',
+      type: 'action',
+      action: 'emergency_escalation',
+      text: '🚨 Emergency services have been notified. Please stay on the line and a healthcare professional will assist you immediately. If you are in immediate danger, please call your local emergency number.'
+    });
+    toast('Emergency escalation initiated', 'error');
+    hideActionButtons();
+    renderChatMessages();
+    
+    // In a real implementation, this would trigger actual emergency protocols
+    if (phone) {
+      // Could call an API to alert medical staff
+      console.log('Emergency alert for:', phone);
+    }
+  } else if (action === 'book_appointment') {
+    // Handle appointment booking
+    const name = document.getElementById('chat-name').value.trim();
+    
+    if (!phone) {
+      toast('Please enter a phone number to book an appointment', 'error');
+      return;
+    }
+    
+    chatMessages.push({
+      role: 'assistant',
+      type: 'action',
+      action: 'book_appointment',
+      text: '📅 I\'ll help you book an appointment. Our team will call you within 24 hours to confirm a convenient time.'
+    });
+    
+    // Call the appointment booking API
+    try {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      tomorrow.setHours(10, 0, 0, 0);
+      
+      const res = await fetch(`/api/leads/${encodeURIComponent(phone)}/followup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name || 'Chat User',
+          scheduled_at: tomorrow.toISOString(),
+          notes: 'Appointment requested via chat triage'
+        })
+      });
+      
+      const data = await res.json();
+      if (data.id) {
+        toast('Appointment follow-up scheduled!');
+      }
+    } catch (err) {
+      console.error('Booking error:', err);
+    }
+    
+    hideActionButtons();
+    renderChatMessages();
+  } else if (action === 'end_call') {
+    // Handle conversation end
+    chatMessages.push({
+      role: 'assistant',
+      type: 'action',
+      action: 'end_call',
+      text: '👋 Thank you for using our health triage service. Remember, this is not a medical diagnosis. If your symptoms worsen or you have concerns, please consult a healthcare professional. Take care!'
+    });
+    hideActionButtons();
+    renderChatMessages();
+  }
+}
+
+async function sendChatMessage() {
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+
+  // Get optional user info
+  const phone = document.getElementById('chat-phone').value.trim();
+  const name = document.getElementById('chat-name').value.trim();
+
+  // Add user message
+  chatMessages.push({role: 'user', text});
+  renderChatMessages();
+  input.value = '';
+  
+  // Show typing indicator
+  showTypingIndicator();
+  hideActionButtons();
+
+  try {
+    // Build conversation history for context
+    const history = chatMessages
+      .filter(m => m.role !== 'action')
+      .slice(-6)
+      .map(m => ({ role: m.role, content: m.text }));
+
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        message: text,
+        history: history,
+        lead_phone: phone || undefined
+      })
+    });
+    
+    hideTypingIndicator();
+    const data = await res.json();
+    
+    if (!res.ok) {
+      throw new Error(data.detail || 'Server error');
+    }
+
+    const reply = data.response || 'Sorry, I could not answer that right now.';
+    const action = data.action || 'routine_guidance';
+    const confidence = data.confidence || 0;
+
+    // Add response with action styling
+    chatMessages.push({
+      role: 'assistant',
+      type: 'action',
+      action: action,
+      text: reply,
+      confidence: confidence
+    });
+
+    // Show relevant action buttons
+    showActionButtons(action);
+    
+    renderChatMessages();
+
+  } catch (err) {
+    hideTypingIndicator();
+    console.error('Chat error:', err);
+    chatMessages.push({
+      role: 'assistant',
+      text: '⚠️ Unable to reach server. Please check your connection and try again.'
+    });
+    renderChatMessages();
+  }
+}
+
+// ─────────────────────────────────────────────
+//  LEADS
+// ─────────────────────────────────────────────
+let allLeads = [];
+
+async function loadLeads() {
+  const res = await fetch('/api/leads');
+  allLeads = await res.json();
+  renderLeads(allLeads);
+}
+
+function filterLeads() {
+  const q      = document.getElementById('lead-search').value.toLowerCase();
+  const status = document.getElementById('lead-status-filter').value;
+  let filtered = allLeads;
+  if (q)      filtered = filtered.filter(l =>
+    (l.full_name||'').toLowerCase().includes(q) ||
+    (l.phone||'').includes(q) ||
+    (l.location||'').toLowerCase().includes(q)
+  );
+  if (status) filtered = filtered.filter(l => l.interest_level === status || l.status === status);
+  renderLeads(filtered);
+}
+
+function renderLeads(leads) {
+  const tbody = document.getElementById('leads-tbody');
+  tbody.innerHTML = leads.map(l => `
+    <tr onclick="showLeadDetail('${l.phone}')" style="cursor:pointer">
+      <td>
+        <div style="font-weight:600;font-size:13px">${l.full_name||'Unknown'}</div>
+        <div style="font-size:11px;color:var(--muted)">${l.phone}</div>
+      </td>
+      <td style="font-size:13px">${l.location||'—'}</td>
+      <td style="min-width:140px">${scoreBadge(l.score)}</td>
+      <td>${interestBadge(l.interest_level)}</td>
+      <td>${statusBadge(l.status)}</td>
+      <td style="font-size:13px;text-align:center">${l.total_calls||0}</td>
+      <td style="font-size:13px">${fmtDate(l.next_followup_date)}</td>
+      <td>${l.meeting_scheduled
+        ? `<a href="${l.meeting_link}" target="_blank" style="color:var(--accent2);font-size:12px">📅 View</a>`
+        : '<span style="color:var(--muted);font-size:12px">—</span>'}</td>
+      <td>
+        <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();quickCall('${l.phone}','${l.full_name||''}')">📞</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:40px">No patients found</td></tr>';
+}
+
+async function showLeadDetail(phone) {
+  const data = await fetch(`/api/leads/${encodeURIComponent(phone)}`).then(r => r.json());
+  const lead = data.lead || {};
+  const profile = data.healthcare_profile || {};
+  const calls = data.call_history || [];
+
+  document.getElementById('modal-lead-name').textContent = lead.full_name || phone;
+  document.getElementById('modal-call-btn').onclick = () => { closeModal(); quickCall(phone, lead.full_name||''); };
+
+  document.getElementById('modal-content').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px">
+      ${[
+        ['📱 Phone', lead.phone],
+        ['📧 Email', lead.email],
+        ['🧭 Lead Type', profile.lead_type],
+        ['🩺 Triage Status', profile.triage_status],
+        ['📍 Location', lead.location],
+        ['⚠️ Risk Level', profile.risk_level],
+        ['🚨 Emergency Flag', profile.emergency_flag ? 'Yes' : 'No'],
+        ['📅 Appointment Requested', profile.appointment_requested ? 'Yes' : 'No'],
+        ['🧠 Last Intent', profile.last_intent],
+        ['🩹 Last Possible Condition', profile.last_possible_condition],
+        ['📆 Next Follow-up', fmtDate(lead.next_followup_date)],
+      ].map(([k,v]) => `
+        <div style="background:var(--surface2);padding:12px;border-radius:8px">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">${k}</div>
+          <div style="font-size:13px">${v||'—'}</div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:18px">
+      <div style="background:var(--surface2);padding:14px;border-radius:8px;text-align:center">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">TRIAGE PRIORITY</div>
+        <div style="font-size:28px;font-weight:700;color:${parseFloat(lead.score||0)>=7?'var(--green)':parseFloat(lead.score||0)>=4?'var(--yellow)':'var(--red)'}">${parseFloat(lead.score||0).toFixed(1)}/10</div>
+      </div>
+      <div style="background:var(--surface2);padding:14px;border-radius:8px;text-align:center">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">ENGAGEMENT</div>
+        <div style="margin-top:4px">${interestBadge(lead.interest_level)}</div>
+      </div>
+      <div style="background:var(--surface2);padding:14px;border-radius:8px;text-align:center">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">CASE LIKELIHOOD</div>
+        <div style="font-size:24px;font-weight:700;color:var(--accent2)">${lead.conversion_probability||0}%</div>
+      </div>
+    </div>
+
+    ${profile.case_notes ? `<div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:12px">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:6px">📝 CASE NOTES</div>
+      <div style="font-size:13px">${profile.case_notes}</div>
+    </div>` : ''}
+
+    ${profile.current_medications ? `<div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:12px">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:6px">💊 CURRENT MEDICATIONS</div>
+      <div style="font-size:13px">${profile.current_medications}</div>
+    </div>` : ''}
+
+    ${calls.length ? `
+      <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">📞 Recent Calls</div>
+      ${calls.map(c => `
+        <div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:8px;font-size:13px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <span>${c.direction==='inbound'?'📲 Inbound':'📤 Outbound'} • ${fmtDuration(c.duration_seconds)}</span>
+            <span style="color:var(--muted)">${fmtDate(c.created_at)}</span>
+          </div>
+          ${c.summary ? `<div style="color:var(--muted)">${c.summary}</div>` : ''}
+        </div>
+      `).join('')}
+    ` : ''}
+  `;
+
+  document.getElementById('lead-modal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('lead-modal').classList.remove('open');
+}
+
+// ─────────────────────────────────────────────
+//  CALLS
+// ─────────────────────────────────────────────
+async function loadCalls() {
+  // Would fetch /api/calls — using leads data for demo
+  const leads = await fetch('/api/leads').then(r => r.json());
+  // Build mock table from leads with call counts
+  const tbody = document.getElementById('calls-tbody');
+  tbody.innerHTML = leads.filter(l => l.total_calls > 0).map(l => `
+    <tr>
+      <td>
+        <div style="font-weight:600;font-size:13px">${l.full_name||'Unknown'}</div>
+        <div style="font-size:11px;color:var(--muted)">${l.phone}</div>
+      </td>
+      <td><span class="badge badge-purple">Both</span></td>
+      <td><span class="badge badge-green">Completed</span></td>
+      <td>${l.total_calls} call${l.total_calls>1?'s':''}</td>
+      <td style="min-width:130px">${scoreBadge(l.score)}</td>
+      <td style="font-size:12px;color:var(--muted);max-width:200px">${l.notes||'—'}</td>
+      <td style="font-size:12px;color:var(--muted)">${fmtDate(l.updated_at)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px">No calls yet</td></tr>';
+}
+
+// ─────────────────────────────────────────────
+//  OUTBOUND CALLS
+// ─────────────────────────────────────────────
+async function makeCall() {
+  const phone = document.getElementById('ob-phone').value.trim();
+  const name  = document.getElementById('ob-name').value.trim();
+  if (!phone) { toast('Please enter a phone number', 'error'); return; }
+
+  const res = await fetch('/api/calls/outbound', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({phone, name}),
+  });
+  const data = await res.json();
+  if (data.call_sid) {
+    toast(`Call initiated! SID: ${data.call_sid.slice(-8)}`);
+    setTimeout(loadActiveCalls, 3000);
+  } else {
+    toast('Failed to start call', 'error');
+  }
+}
+
+async function quickCall(phone, name) {
+  const res = await fetch('/api/calls/outbound', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({phone, name}),
+  });
+  const data = await res.json();
+  if (data.call_sid) toast(`Calling ${name||phone}...`);
+  else toast('Failed to start call', 'error');
+}
+
+async function loadCallLeads() {
+  const leads = await fetch('/api/leads').then(r => r.json());
+  renderCallLeads(leads);
+  loadActiveCalls();
+}
+
+function searchCallLeads(q) {
+  fetch('/api/leads').then(r => r.json()).then(leads => {
+    if (q) leads = leads.filter(l =>
+      (l.full_name||'').toLowerCase().includes(q.toLowerCase()) ||
+      (l.phone||'').includes(q)
+    );
+    renderCallLeads(leads);
+  });
+}
+
+function renderCallLeads(leads) {
+  document.getElementById('call-leads-list').innerHTML = leads.slice(0,20).map(l => `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid var(--border)">
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:600">${l.full_name||'Unknown'}</div>
+        <div style="font-size:11px;color:var(--muted)">${l.phone}</div>
+      </div>
+      ${interestBadge(l.interest_level)}
+      <button class="btn btn-green btn-sm" onclick="quickCall('${l.phone}','${l.full_name||''}')">📞</button>
+    </div>
+  `).join('') || '<div style="color:var(--muted);font-size:13px;padding:12px">No leads found</div>';
+}
+
+async function loadActiveCalls() {
+  const data = await fetch('/api/active-calls').then(r => r.json());
+  document.getElementById('active-calls-list').innerHTML = data.calls.length
+    ? data.calls.map(c => `
+      <div class="call-active-pill">
+        <span>●</span> ${c.phone} — ${Math.floor(c.duration/60)}m ${c.duration%60}s
+      </div>
+    `).join(' ')
+    : '<div style="color:var(--muted);font-size:13px">No active calls right now</div>';
+}
+
+// ─────────────────────────────────────────────
+//  FOLLOW-UPS
+// ─────────────────────────────────────────────
+async function loadFollowups() {
+  try {
+    const res = await fetch('/api/followups');
+    const followups = await res.json();
+    
+    const listDiv = document.getElementById('followups-list');
+    if (!listDiv) return;
+    
+    if (followups.length === 0) {
+      listDiv.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:12px">No pending follow-ups</div>';
+      return;
+    }
+    
+    listDiv.innerHTML = followups.map(fu => {
+      const lead = fu.lead || {};
+      const scheduledDate = fu.scheduled_at ? new Date(fu.scheduled_at).toLocaleString('en-IN', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      }) : '—';
+      
+      return `
+        <div style="display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border)">
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600">${lead.full_name || fu.lead_name || 'Unknown'}</div>
+            <div style="font-size:11px;color:var(--muted)">${fu.lead_phone || lead.phone || '—'}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:12px;color:var(--accent)">📅 ${scheduledDate}</div>
+            <div style="font-size:11px;color:var(--muted)">${fu.notes || ''}</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="cancelFollowup('${fu.lead_phone}')">Cancel</button>
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    console.error('Error loading followups:', e);
+  }
+}
+
+async function cancelFollowup(phone) {
+  if (!confirm('Cancel all pending follow-ups for this patient?')) return;
+  
+  try {
+    const res = await fetch(`/api/leads/${encodeURIComponent(phone)}/followup`, {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (data.cancelled) {
+      toast(`Cancelled ${data.count} follow-up(s)`);
+      loadFollowups();
+    } else {
+      toast(data.message || 'No follow-ups to cancel', 'error');
+    }
+  } catch (e) {
+    toast('Failed to cancel follow-up', 'error');
+  }
+}
+
+async function scheduleFollowup() {
+  const name = document.getElementById('fu-name').value.trim();
+  const phone = document.getElementById('fu-phone').value.trim();
+  const dt    = document.getElementById('fu-datetime').value;
+  const notes = document.getElementById('fu-notes').value.trim();
+
+  if (!phone || !dt) { toast('Phone and date are required', 'error'); return; }
+
+  const res = await fetch(`/api/leads/${encodeURIComponent(phone)}/followup`, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, scheduled_at: new Date(dt).toISOString(), notes}),
+  });
+  const data = await res.json();
+  if (data.id) {
+    toast('Follow-up scheduled! WhatsApp reminder sent.');
+    loadFollowups(); // Refresh the list
+  } else {
+    toast('Failed to schedule', 'error');
+  }
+}
+
+// ─────────────────────────────────────────────
+//  TRAINING
+// ─────────────────────────────────────────────
+async function loadAboutMe() {
+  try {
+    const res = await fetch('/data/about_me.txt').catch(()=>null);
+    if (res && res.ok) {
+      document.getElementById('about-me-content').value = await res.text();
+    }
+  } catch(e) {}
+}
+
+async function saveAboutMe() {
+  const content = document.getElementById('about-me-content').value;
+  const res = await fetch('/api/training/about-me', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({content}),
+  });
+  toast('Training data saved! AI is being updated...');
+  setTimeout(refreshKnowledge, 1000);
+}
+
+async function refreshKnowledge() {
+  const res = await fetch('/api/knowledge/refresh', {method:'POST'});
+  toast('AI knowledge base refreshed!');
+}
+
+async function uploadScript(input) {
+  for (const file of input.files) {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('type', 'script');
+    await fetch('/api/training/upload', {method:'POST', body:form});
+  }
+  toast(`${input.files.length} script(s) uploaded!`);
+}
+
+async function uploadKB(input) {
+  for (const file of input.files) {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('type', 'knowledge');
+    await fetch('/api/training/upload', {method:'POST', body:form});
+  }
+  toast(`${input.files.length} file(s) uploaded to knowledge base!`);
+}
+
+// ─────────────────────────────────────────────
+//  IMPORT
+// ─────────────────────────────────────────────
+async function uploadLeads(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const form = new FormData();
+  form.append('file', file);
+
+  const res  = await fetch('/api/leads/upload-spreadsheet', {method:'POST', body:form});
+  const data = await res.json();
+  const div  = document.getElementById('import-result');
+  div.style.display = 'block';
+
+  if (data.success) {
+    div.innerHTML = `
+      <div style="background:rgba(16,185,129,.1);border:1px solid var(--green);padding:14px;border-radius:8px">
+        <div style="color:var(--green);font-weight:600;margin-bottom:6px">✅ Import Successful!</div>
+        <div>Imported: <strong>${data.imported}</strong> leads</div>
+        <div>Skipped:  <strong>${data.skipped}</strong> rows</div>
+        ${data.errors.length ? `<div style="color:var(--red);margin-top:6px">Errors: ${data.errors.join(', ')}</div>` : ''}
+      </div>`;
+    toast(`${data.imported} leads imported successfully!`);
+  } else {
+    div.innerHTML = `<div style="color:var(--red)">❌ Error: ${data.error}</div>`;
+    toast('Import failed', 'error');
+  }
+}
+
+function downloadTemplate() {
+  window.location.href = '/api/leads/template/download';
+  toast('Downloading template...');
+}
+
+// ─────────────────────────────────────────────
+//  DATASET
+// ─────────────────────────────────────────────
+let allDiseases = [];
+
+async function loadDataset() {
+  try {
+    const res = await fetch('/api/dataset/diseases');
+    const data = await res.json();
+    allDiseases = data.diseases || [];
+    renderDataset(allDiseases);
+  } catch (e) {
+    toast('Error loading dataset', 'error');
+  }
+}
+
+function filterDataset() {
+  const q = document.getElementById('dataset-search').value.toLowerCase();
+  let filtered = allDiseases;
+  if (q) {
+    filtered = filtered.filter(d => 
+      (d.disease||'').toLowerCase().includes(q) || 
+      (d.symptoms||'').toLowerCase().includes(q)
+    );
+  }
+  renderDataset(filtered);
+}
+
+function renderDataset(diseases) {
+  const tbody = document.getElementById('dataset-tbody');
+  tbody.innerHTML = diseases.map(d => `
+    <tr>
+      <td style="font-weight:600;font-size:13px">${d.disease}</td>
+      <td style="font-size:12px;color:var(--muted)">${d.symptoms}</td>
+      <td style="font-size:12px">${d.description}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--muted)">No diseases found</td></tr>';
+}
+
+function downloadDataset() {
+  window.location.href = '/api/dataset/download';
+  toast('Downloading dataset...');
+}
+
+function openDiseaseModal() {
+  document.getElementById('disease-modal').classList.add('open');
+}
+
+function closeDiseaseModal() {
+  document.getElementById('disease-modal').classList.remove('open');
+}
+
+async function submitNewDisease() {
+  const disease = document.getElementById('new-disease-name').value.trim();
+  const description = document.getElementById('new-disease-desc').value.trim();
+  const symptoms = document.getElementById('new-disease-symptoms').value.split(',').map(s=>s.trim()).filter(s=>s);
+  const precautions = document.getElementById('new-disease-precautions').value.split(',').map(s=>s.trim()).filter(s=>s);
+  const medications = document.getElementById('new-disease-meds').value.split(',').map(s=>s.trim()).filter(s=>s);
+  const diets = document.getElementById('new-disease-diets').value.split(',').map(s=>s.trim()).filter(s=>s);
+  const workouts = document.getElementById('new-disease-workouts').value.split(',').map(s=>s.trim()).filter(s=>s);
+
+  if(!disease) return toast('Disease name is required', 'error');
+
+  toast('Saving disease and rebuilding database... this may take 15 seconds.');
+  closeDiseaseModal();
+  
+  try {
+    const res = await fetch('/api/dataset/disease', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({disease, description, symptoms, precautions, medications, diets, workouts})
+    });
+    
+    const data = await res.json();
+    if(data.status === 'success') {
+      toast(`Successfully added ${disease} to dataset!`);
+      loadDataset();
+    } else {
+      toast('Error adding disease', 'error');
+    }
+  } catch (e) {
+    toast('Error adding disease', 'error');
+  }
+}
+
+// ─────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadDashboard();
+  // Auto-refresh active calls every 10s
+  setInterval(loadActiveCalls, 10000);
+  // Auto-refresh dashboard every 30s
+  setInterval(() => {
+    if (document.getElementById('page-dashboard').classList.contains('active')) loadDashboard();
+  }, 30000);
+});
+</script>
+</body>
+</html>
